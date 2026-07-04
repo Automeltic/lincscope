@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  name      String
+  gitUrl    String?
+  gitHash   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  dependencies Dependency[]
+  policies    Policy[]
+  alerts      Alert[]
+
+  @@unique([name, gitHash])
+  @@index([name])
+}
+
+model Package {
+  id        String  @id @default(uuid())
+  name      String
+  version   String?
+  homepage  String?
+  registry  String?
+  licenseId String?
+
+  license   License?  @relation(fields: [licenseId], references: [id])
+  dependencies Dependency[]
+  alerts     Alert[]
+
+  @@unique([name, version])
+  @@index([name])
+}
+
+model License {
+  id        String  @id @default(uuid())
+  spdxId    String  @unique
+  name      String
+  category  LicenseCategory @default(UNKNOWN)
+  riskLevel RiskLevel       @default(MEDIUM)
+  url       String?
+  text      String?
+
+  packages  Package[]
+  dependencies Dependency[]
+}
+
+model Dependency {
+  id        String  @id @default(uuid())
+  projectId String
+  packageId String
+  isDirect  Boolean @default(true)
+  depth     Int     @default(0)
+  licenseId String?
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  package   Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  license   License? @relation(fields: [licenseId], references: [id])
+
+  @@unique([projectId, packageId])
+  @@index([projectId])
+  @@index([packageId])
+}
+
+model Policy {
+  id        String   @id @default(uuid())
+  name      String
+  rules     String
+  projectId String?
+  createdAt DateTime @default(now())
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  alerts    Alert[]
+
+  @@index([projectId])
+}
+
+model Alert {
+  id        String    @id @default(uuid())
+  projectId String
+  policyId  String?
+  packageId String?
+  type      AlertType
+  message   String
+  acknowledged Boolean @default(false)
+  createdAt DateTime  @default(now())
+
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  policy    Policy?   @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  package   Package?  @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([type])
+  @@index([acknowledged])
+}
+
+enum LicenseCategory {
+  PERMISSIVE
+  COPYLEFT
+  PROPRIETARY
+  UNKNOWN
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertType {
+  BLOCKER
+  WARNING
+  INFO
+}
